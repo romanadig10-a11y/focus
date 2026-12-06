@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Focus Guardian Pro — скачать</title>
+<style>
+:root{--bg:#f3f5f7;--ink:#14202b;--mute:#5a6978;--line:#cfd7de;--card:#fff;--acc:#0b5cab;--acc-ink:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f161d;--ink:#e6edf3;--mute:#93a1ae;--line:#26323d;--card:#16202a;--acc:#5aa9f0;--acc-ink:#0a1117}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:48px 20px 64px}
+h1{font-size:clamp(28px,6vw,44px);line-height:1.1;margin:0 0 12px;letter-spacing:-.02em}
+p.lead{color:var(--mute);margin:0 0 32px;max-width:52ch}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:10px}
+.row h2{font-size:17px;margin:0}
+.row small{display:block;color:var(--mute)}
+a.btn{background:var(--acc);color:var(--acc-ink);text-decoration:none;padding:9px 16px;border-radius:8px;font-weight:600;white-space:nowrap}
+.soon{color:var(--mute);border:1px dashed var(--line);padding:8px 14px;border-radius:8px;white-space:nowrap}
+.note{color:var(--mute);font-size:14px;margin-top:28px}
+</style>
+</head>
+<body>
+<main>
+<h1>Focus Guardian Pro</h1>
+<p class="lead">Помощник для учёбы и работы: таймер сессий, блокировка отвлекающих приложений и контроль усталости.</p>
+
+<div class="row">
+  <div><h2>Windows</h2><small>Установщик, Windows 10 и 11 · v2.0.0</small></div>
+  <a class="btn" id="dl-win" data-file="FocusGuardianPro-Setup-2.0.0.exe" href="#">Скачать</a>
+</div>
+<div class="row">
+  <div><h2>Linux</h2><small>AppImage</small></div>
+  <span class="soon">Скоро</span>
+</div>
+<div class="row">
+  <div><h2>Android</h2><small>APK</small></div>
+  <span class="soon">Скоро</span>
+</div>
+<div class="row">
+  <div><h2>Веб</h2><small>Статистика и таймер в браузере</small></div>
+  <span class="soon">Скоро</span>
+</div>
+
+<p class="note">Блокировка приложений работает в версиях для Windows и Linux. На Android приложение показывает напоминание поверх отвлекающих программ, а веб-версия блокировать приложения не может.</p>
+</main>
+<script>
+// Файлы лежат в GitHub Releases репозитория
+var REPO = "romanadig10-a11y/focus";
+document.querySelectorAll("a[data-file]").forEach(function (a) {
+  a.href = "https://github.com/" + REPO + "/releases/latest/download/" + a.dataset.file;
+});
+</script>
+</body>
+</html>
