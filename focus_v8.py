@@ -743,58 +743,177 @@ def upgrade(Base, main_module):
     return FocusV11
 
 
-# ================= версия 12: робот по 3D-модели автора =================
+# ================= версия 13: робот-дроид в стиле «Звёздных войн» =================
+# Корпус рисуется один раз в QPixmap (кэш на масштаб экрана); при каждом тике
+# перерисовываются только облачко с текстом, глаз и лампочка-индикатор.
 from PySide6.QtCore import QPointF
-from PySide6.QtGui import QPainterPath, QPolygonF
+from PySide6.QtGui import QBrush, QLinearGradient, QPen, QPolygonF, QRadialGradient
+
+_ROBOT_STATIC = {}      # масштаб экрана -> готовая картинка корпуса
+_ROBOT_FONT = []
+
+
+def _rgba(color, alpha):
+    c = QColor(color)
+    c.setAlpha(alpha)
+    return c
+
+
+def _linear(x1, y1, x2, y2, *stops):
+    g = QLinearGradient(x1, y1, x2, y2)
+    for pos, color in stops:
+        g.setColorAt(pos, QColor(color))
+    return QBrush(g)
+
+
+def _radial(cx, cy, r, *stops):
+    g = QRadialGradient(cx, cy, r)
+    for pos, color in stops:
+        g.setColorAt(pos, QColor(color))
+    return QBrush(g)
+
+
+def _poly(p, *points):
+    p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in points]))
+
+
+def _draw_body(p):
+    """Неподвижная часть: тень, опоры, корпус, купол. Без цвета состояния."""
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+
+    p.setBrush(_rgba("#000000", 55))                        # тень на полу
+    p.drawEllipse(QRectF(246, 138, 132, 11))
+
+    # правая опора (за корпусом)
+    p.setBrush(_linear(334, 0, 374, 0, (0, "#4a525a"), (1, "#7a848e")))
+    _poly(p, (338, 139), (372, 147), (378, 142), (344, 134))
+    p.drawRoundedRect(QRectF(342, 96, 24, 48), 10, 10)
+
+    # корпус-цилиндр
+    p.setBrush(_linear(270, 0, 366, 0, (0.0, "#838d97"), (0.22, "#f3f6f9"),
+                       (0.55, "#c9d0d7"), (1.0, "#737d87")))
+    p.drawRoundedRect(QRectF(270, 90, 96, 46), 7, 7)
+    p.setBrush(_linear(0, 128, 0, 136, (0, "#9aa4ad"), (1, "#4b535b")))
+    p.drawRoundedRect(QRectF(270, 128, 96, 8), 4, 4)        # нижний пояс
+
+    p.setPen(QPen(QColor("#0f2238"), 1))                    # синяя панель
+    p.setBrush(_linear(0, 100, 0, 124, (0, "#4f9be0"), (1, "#1c4d84")))
+    p.drawRoundedRect(QRectF(293, 100, 54, 24), 4, 4)
+    p.setPen(Qt.NoPen)
+    for x, c in ((300, "#7ffcff"), (311, "#f5a623"), (322, "#ff6b6b")):
+        p.setBrush(QColor(c))
+        p.drawEllipse(QRectF(x, 108, 6, 6))
+    p.setBrush(QColor("#0f2238"))
+    for i in range(4):                                       # вентиляция
+        p.drawRect(QRectF(332 + i * 3.5, 105, 1.6, 12))
+    p.setPen(QPen(_rgba("#4b535b", 150), 1))                 # швы корпуса
+    for x in (283, 353):
+        p.drawLine(QPointF(x, 98), QPointF(x, 127))
+    p.setPen(Qt.NoPen)
+
+    # левая опора (спереди): ступня, нога, синяя полоса, болт
+    p.setBrush(_linear(0, 133, 0, 148, (0, "#c4cbd2"), (1, "#68727b")))
+    _poly(p, (246, 139), (290, 148), (297, 143), (252, 134))
+    p.setBrush(_linear(256, 0, 284, 0, (0, "#f1f4f7"), (0.5, "#bcc4cc"), (1, "#7d8791")))
+    p.drawRoundedRect(QRectF(258, 92, 26, 52), 11, 11)
+    p.setBrush(_linear(0, 102, 0, 132, (0, "#4f9be0"), (1, "#1c4d84")))
+    p.drawRoundedRect(QRectF(262, 102, 6, 30), 3, 3)
+    p.setBrush(QColor("#3a424a"))
+    p.drawEllipse(QRectF(270, 112, 9, 9))
+    p.setBrush(QColor("#9aa4ad"))
+    p.drawEllipse(QRectF(272.5, 114.5, 4, 4))
+
+    # стержень антенны (под куполом)
+    p.setBrush(_linear(300, 0, 303, 0, (0, "#c4cbd2"), (1, "#68727b")))
+    p.drawRect(QRectF(300, 33, 3, 14))
+
+    # купол
+    p.setBrush(_radial(300, 60, 78, (0, "#ffffff"), (0.35, "#dfe4e9"),
+                       (0.75, "#a9b3bd"), (1, "#6f7984")))
+    p.drawChord(QRectF(272, 42, 92, 100), 0, 180 * 16)
+    p.setPen(QPen(_rgba("#56606a", 170), 1.1))               # швы панелей купола
+    p.setBrush(Qt.NoBrush)
+    for w in (14, 32):
+        p.drawArc(QRectF(318 - w, 42, 2 * w, 100), 0, 180 * 16)
+    p.drawArc(QRectF(274, 66, 88, 22), 180 * 16, 180 * 16)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#1b232b"))                            # маленький дисплей
+    p.drawRoundedRect(QRectF(291, 60, 17, 9), 2, 2)
+    for i, c in enumerate(("#7ffcff", "#f5a623", "#7ffcff")):
+        p.setBrush(QColor(c))
+        p.drawEllipse(QRectF(293 + i * 5, 63, 3, 3))
+
+    p.setBrush(_linear(0, 86, 0, 94, (0, "#7d8791"), (1, "#3d454d")))   # шея
+    p.drawRoundedRect(QRectF(269, 86, 98, 8), 4, 4)
+    p.setBrush(_rgba("#ffffff", 120))
+    p.drawRect(QRectF(274, 87, 88, 1))
+
+
+def _robot_static(widget):
+    dpr = widget.devicePixelRatioF()
+    pm = _ROBOT_STATIC.get(dpr)
+    if pm is None:
+        pm = QPixmap(round(widget.width() * dpr), round(widget.height() * dpr))
+        pm.setDevicePixelRatio(dpr)
+        pm.fill(QColor(0, 0, 0, 0))
+        q = QPainter(pm)
+        _draw_body(q)
+        q.end()
+        _ROBOT_STATIC[dpr] = pm
+    return pm
 
 
 def paint_model(widget, _event):
     p = QPainter(widget)
     p.setRenderHint(QPainter.Antialiasing)
+    p.drawPixmap(0, 0, _robot_static(widget))
     p.setPen(Qt.NoPen)
 
-    def fill(color):
-        p.setBrush(QColor(color))
-
-    def poly(*points):
-        p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in points]))
-
-    if widget.text:
-        fill("#f4f4f4")
+    if widget.text:                                          # облачко с хвостиком
+        p.setBrush(_rgba("#000000", 35))
+        p.drawRoundedRect(QRectF(5, 8, 245, 115), 16, 16)
+        p.setBrush(QColor("#f7f9fb"))
         p.drawRoundedRect(QRectF(5, 5, 245, 115), 16, 16)
+        _poly(p, (248, 50), (263, 60), (248, 70))
+        if not _ROBOT_FONT:
+            _ROBOT_FONT.append(QFont("Segoe UI", 10))
+        p.setFont(_ROBOT_FONT[0])
         p.setPen(QColor("#14213d"))
-        p.setFont(QFont("Segoe UI", 10))
-        p.drawText(QRectF(15, 10, 225, 105), Qt.TextWordWrap | Qt.AlignCenter, widget.text[:widget.pos_])
+        p.drawText(QRectF(15, 10, 225, 105), Qt.TextWordWrap | Qt.AlignCenter,
+                   widget.text[:widget.pos_])
         p.setPen(Qt.NoPen)
 
-    for x in (262, 340):                    # боковые опоры со ступнями
-        fill("#9a9a9a")
-        poly((x - 8, 134), (x + 27, 142), (x + 33, 147), (x - 4, 139))
-        leg = QPainterPath()
-        leg.addRoundedRect(QRectF(x, 92, 24, 52), 12, 12)
-        if x > 300:
-            fill("#777777")
-            p.drawPath(leg)
-    fill("#a9a9a9")                         # купол
-    p.drawChord(QRectF(272, 42, 92, 100), 0, 180 * 16)
-    fill("#999999")                         # корпус
-    p.drawRoundedRect(QRectF(270, 90, 96, 46), 6, 6)
-    fill("#777777")
-    p.drawRect(QRectF(270, 90, 96, 3))
-    p.drawRoundedRect(QRectF(258, 94, 26, 46), 13, 13)
-    fill("#8c8c8c")
-    poly((250, 138), (290, 146), (296, 141), (256, 134))
-    p.save()                                # большой глаз с отверстием камеры
+    talking = widget.timer.isActive() and widget.pos_ % 6 < 3
+    base = QColor(widget.color)
+
+    p.setBrush(_rgba(widget.color, 90 if talking else 40))   # лампочка на антенне
+    p.drawEllipse(QRectF(295, 23, 13, 13))
+    p.setBrush(_radial(300, 28, 5, (0, base.lighter(160)), (1, base)))
+    p.drawEllipse(QRectF(297, 25, 9, 9))
+
+    p.save()                                                 # глаз с камерой
     p.translate(343, 52)
     p.rotate(30)
-    fill("#777777")
-    p.drawEllipse(QRectF(-27, -25, 54, 56))
-    talking = widget.timer.isActive() and widget.pos_ % 6 < 3
-    fill(widget.color if talking else "#b4b4b4")   # светится, когда «говорит»
-    p.drawEllipse(QRectF(-24, -28, 48, 50))
-    fill("#14213d")
-    p.drawEllipse(QRectF(-5, -22, 10, 10))
+    if talking:
+        p.setBrush(_rgba(widget.color, 70))
+        p.drawEllipse(QRectF(-31, -31, 62, 62))
+    p.setBrush(_linear(-7, 0, 7, 0, (0, "#59636d"), (1, "#2f363d")))
+    p.drawRoundedRect(QRectF(-7, 14, 14, 24), 3, 3)          # крепление
+    p.setBrush(_linear(-22, -22, 22, 22, (0, "#cfd6dc"), (0.5, "#7d8791"), (1, "#3f474f")))
+    p.drawEllipse(QRectF(-27, -27, 54, 54))
+    p.setBrush(QColor("#222a31"))
+    p.drawEllipse(QRectF(-22, -22, 44, 44))
+    lens = base if talking else base.darker(160)
+    p.setBrush(_radial(-4, -4, 24, (0, lens.lighter(150)), (0.55, lens),
+                       (1, lens.darker(220))))
+    p.drawEllipse(QRectF(-18, -18, 36, 36))
+    p.setBrush(QColor("#08101a"))
+    p.drawEllipse(QRectF(-6, -6, 12, 12))                    # зрачок
     p.restore()
+    p.setBrush(_rgba("#ffffff", 120))                        # блик на линзе
+    p.drawEllipse(QRectF(331, 40, 9, 5))
+    p.end()
 
 
 Robot.paintEvent = paint_model
