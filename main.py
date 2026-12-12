@@ -32,68 +32,26 @@ from urllib.parse import urlparse, parse_qs
 import numpy as np
 from typing import Dict, List, Optional, Tuple, Any, Callable
 
-# PySide6 импорты - ИСПРАВЛЕННЫЕ
+# PySide6: оставлены только реально используемые имена (часть прежних
+# импортов, например QWizardButton, в PySide6 не существует и ломала запуск)
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QPushButton, QTextEdit, QProgressBar, QStackedWidget,
-    QGroupBox, QListWidget, QListWidgetItem, QMessageBox,
-    QSpinBox, QComboBox, QCheckBox, QLineEdit, QGridLayout,
-    QFrame, QScrollArea, QTableWidget, QTableWidgetItem,
-    QHeaderView, QTabWidget, QFileDialog, QDialog, QDialogButtonBox,
-    QInputDialog, QSystemTrayIcon, QMenu, QTextBrowser,
-    QSplitter, QToolBox, QToolButton, QStyle, QSizePolicy,
-    QStyledItemDelegate, QStyleOptionViewItem, QListView,
-    QGraphicsDropShadowEffect, QGraphicsOpacityEffect,
-    QPlainTextEdit, QTreeWidget, QTreeWidgetItem, QTreeView,
-    QDockWidget, QStatusBar, QToolBar, QMenuBar,
-    QRadioButton, QButtonGroup, QSlider, QDial, QLCDNumber,
-    QCalendarWidget, QDateEdit, QTimeEdit, QDateTimeEdit,
-    QFontComboBox, QColorDialog, QFileSystemModel, QColumnView,
-    QCommandLinkButton, QKeySequenceEdit, QProgressDialog,
-    QWizard, QWizardPage, QWizardButton, QDataWidgetMapper,
-    QItemDelegate, QAbstractItemView, QFormLayout, QSizeGrip
+    QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
+    QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QInputDialog,
+    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QProgressBar, QPushButton,
+    QScrollArea, QSpinBox, QStackedWidget, QStatusBar, QStyle, QTabWidget, QTableWidget,
+    QTableWidgetItem, QTextBrowser, QTextEdit, QToolBar, QVBoxLayout, QWidget
 )
-
 from PySide6.QtCore import (
-    Qt, QTimer, Signal, QObject, Slot, QThread, QMetaObject,
-    Q_ARG, QRect, QSize, QPoint, QPropertyAnimation, QEasingCurve,
-    QParallelAnimationGroup, QSequentialAnimationGroup,
-    QDateTime, QDate, QTime, QLocale, QLibraryInfo, QUrl,
-    QEvent, QMimeData, QByteArray, QBuffer, QIODevice,
-    QSettings, QProcess, QProcessEnvironment, QModelIndex,
-    QItemSelectionModel, QSortFilterProxyModel, QStringListModel,
-    QRegularExpression, QRegularExpressionMatch, QDir, QFileInfo,
-    QStandardPaths, QElapsedTimer, QWaitCondition, QMutex,
-    QThreadPool, QRunnable, QThreadStorage, QCoreApplication
+    QObject, QThread, QTimer, Qt, Signal
 )
-
 from PySide6.QtGui import (
-    QFont, QColor, QPalette, QPainter, QBrush, QLinearGradient,
-    QRadialGradient, QConicalGradient, QPen, QFontMetrics,
-    QIcon, QPixmap, QImage, QBitmap, QCursor, QKeySequence,
-    QTextCursor, QTextCharFormat, QTextBlockFormat, QTextTableFormat,
-    QSyntaxHighlighter, QTextDocument, QTextFrameFormat,
-    QTextLength, QTextImageFormat, QTextListFormat, QTextTableCellFormat,
-    QMovie, QTransform, QMatrix4x4, QVector3D, QVector4D,
-    QQuaternion, QPolygon, QPolygonF, QRegion, QPainterPath,
-    QStaticText, QTextOption, QFontDatabase, QGuiApplication,
-    QScreen, QClipboard, QDrag, QDesktopServices, QValidator,
-    QIntValidator, QDoubleValidator, QRegExpValidator,
-    QStandardItem, QStandardItemModel, QIdentityProxyModel,
-    QAbstractProxyModel, QTransform, QMatrix, QResizeEvent,
-    QMoveEvent, QCloseEvent, QShowEvent, QHideEvent,
-    QFocusEvent, QKeyEvent, QMouseEvent, QWheelEvent,
-    QTabletEvent, QTouchEvent, QNativeGestureEvent,
-    QSessionManager, QWhatsThisClickedEvent, QHelpEvent,
-    QStatusTipEvent, QToolTipEvent, QInputMethodEvent,
-    QDropEvent, QDragEnterEvent, QDragMoveEvent, QDragLeaveEvent,
-    QAction  # QAction был перемещен из QtWidgets в QtGui
+    QAction, QColor, QFont, QIcon, QPainter, QPalette, QPixmap
 )
 # ============================================================
 # КОНСТАНТЫ СИСТЕМЫ
 # ============================================================
 
-from focus_blocker import AppBlocker, SessionManager, UserProfileManager
+from focus_blocker import AppBlocker, SessionManager, UserProfileManager, DEFAULT_ALLOWED
 
 
 class SystemConstants:
@@ -3038,10 +2996,19 @@ class AIManager(QObject):
     def is_user_active(self) -> bool:
         """Проверка активности пользователя"""
         try:
-            # Простая проверка по движению мыши и клавиатуре
-            # В реальной системе здесь была бы более сложная логика
-            import random
-            return random.random() > 0.3  # 70% вероятность активности
+            # Пользователь активен, если последний ввод (мышь/клавиатура) был меньше минуты назад
+            if sys.platform != "win32":
+                return True
+
+            class LASTINPUTINFO(ctypes.Structure):
+                _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+
+            info = LASTINPUTINFO()
+            info.cbSize = ctypes.sizeof(LASTINPUTINFO)
+            if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+                return True
+            idle_ms = (ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF
+            return idle_ms < 60000
 
         except Exception as e:
             self.logger.error(f"Ошибка проверки активности: {e}")
@@ -4278,37 +4245,8 @@ class GamificationManager(QObject):
             return self.get_default_stats()
 
     def get_leaderboard(self, limit: int = 10) -> List[Dict]:
-        """Получение таблицы лидеров"""
-        try:
-            leaderboard = []
-
-            # В реальной системе здесь бы брались данные из базы данных
-            # Для демо создаем тестовые данные
-            for i in range(limit):
-                leaderboard.append({
-                    'rank': i + 1,
-                    'user_id': 1000 + i,
-                    'username': f'User_{i + 1}',
-                    'level': random.randint(1, 50),
-                    'experience': random.randint(100, 10000),
-                    'total_sessions': random.randint(10, 500),
-                    'total_focus_time': random.randint(600, 60000),
-                    'streak_days': random.randint(0, 30),
-                    'achievements': random.randint(0, 15)
-                })
-
-            # Сортируем по опыту
-            leaderboard.sort(key=lambda x: x['experience'], reverse=True)
-
-            # Обновляем ранги
-            for i, user in enumerate(leaderboard):
-                user['rank'] = i + 1
-
-            return leaderboard
-
-        except Exception as e:
-            self.logger.error(f"Ошибка получения таблицы лидеров: {e}")
-            return []
+        """Таблица лидеров. Сервера с рейтингом нет, поэтому список пуст (данные не выдумываем)."""
+        return []
 
     def reset_daily_quests(self):
         """Сброс ежедневных заданий"""
@@ -4350,6 +4288,10 @@ class FocusGuardianPro(QMainWindow):
 
         # Инициализация таймеров
         self.init_timers()
+
+        # Профиль и статистика из сохранённых данных
+        self._apply_profile()
+        self.refresh_statistics()
 
         # Показать окно
         self.show()
@@ -4396,6 +4338,17 @@ class FocusGuardianPro(QMainWindow):
             self.blocker.warning_issued.connect(self.on_blocker_warning)
             self.blocker.app_blocked.connect(self.on_blocker_blocked)
             self.blocker.block_failed.connect(self.on_blocker_failed)
+            self.blocker.app_closed.connect(self.on_app_closed)
+            self.blocker.attempt_blocked.connect(self.on_attempt_blocked)
+
+            # Применяем сохранённые настройки сразу при запуске (а не только после «Сохранить»)
+            saved_apps = self.config.get_user_setting("allowed_apps")
+            if saved_apps:
+                self.blocker.load_settings(saved_apps)
+            try:
+                self.blocker.max_warnings = int(self.config.get_user_setting("max_warnings", 3) or 3)
+            except (TypeError, ValueError):
+                self.blocker.max_warnings = 3
 
             # Профиль пользователя
             self.user_profile = UserProfileManager(self)
@@ -4509,6 +4462,7 @@ class FocusGuardianPro(QMainWindow):
             palette.setColor(QPalette.Highlight, QColor(0, 173, 181))
             palette.setColor(QPalette.HighlightedText, QColor(26, 26, 38))
 
+            QApplication.instance().setPalette(palette)
             self.setPalette(palette)
 
             # Устанавливаем стиль Fusion
@@ -4520,6 +4474,11 @@ class FocusGuardianPro(QMainWindow):
                 background-color: #1a1a2e;
             }
             
+            QScrollArea, QScrollArea > QWidget > QWidget {
+                background-color: #16213e;
+                border: none;
+            }
+
             QWidget {
                 color: #eeeeee;
                 font-family: 'Segoe UI', Arial, sans-serif;
@@ -4557,6 +4516,50 @@ class FocusGuardianPro(QMainWindow):
             
             QLabel {
                 color: #eeeeee;
+            }
+            
+            QMessageBox, QDialog {
+                background-color: #1a1a2e;
+            }
+            
+            QMessageBox QLabel, QDialog QLabel {
+                color: #eeeeee;
+            }
+            
+            QMenuBar, QToolBar, QStatusBar {
+                background-color: #16213e;
+                color: #eeeeee;
+            }
+            
+            QMenuBar::item {
+                background: transparent;
+                color: #eeeeee;
+                padding: 4px 10px;
+            }
+            
+            QMenuBar::item:selected {
+                background-color: #0f3460;
+            }
+            
+            QMenu {
+                background-color: #1a1a2e;
+                color: #eeeeee;
+                border: 1px solid #0f3460;
+            }
+            
+            QMenu::item:selected {
+                background-color: #00adb5;
+                color: white;
+            }
+            
+            QToolBar QToolButton {
+                color: #eeeeee;
+                background: transparent;
+                padding: 4px 8px;
+            }
+            
+            QToolBar QToolButton:hover {
+                background-color: #0f3460;
             }
             
             QProgressBar {
@@ -4651,9 +4654,10 @@ class FocusGuardianPro(QMainWindow):
         try:
             # Контейнер для левой панели
             left_panel = QFrame()
+            left_panel.setObjectName("left_panel")
             left_panel.setFixedWidth(250)
             left_panel.setStyleSheet("""
-                QFrame {
+                QFrame#left_panel {
                     background-color: #1a1a2e;
                     border-radius: 10px;
                     border: 2px solid #16213e;
@@ -4768,6 +4772,7 @@ class FocusGuardianPro(QMainWindow):
             nav_group = QGroupBox("НАВИГАЦИЯ")
             nav_group.setStyleSheet("""
                 QGroupBox {
+                    margin-top: 16px;
                     font-size: 14px;
                     color: #eeeeee;
                     border: 2px solid #16213e;
@@ -4847,6 +4852,7 @@ class FocusGuardianPro(QMainWindow):
             actions_group = QGroupBox("БЫСТРЫЕ ДЕЙСТВИЯ")
             actions_group.setStyleSheet("""
                 QGroupBox {
+                    margin-top: 16px;
                     font-size: 14px;
                     color: #eeeeee;
                     border: 2px solid #16213e;
@@ -4969,6 +4975,7 @@ class FocusGuardianPro(QMainWindow):
             sys_group = QGroupBox("СИСТЕМА")
             sys_group.setStyleSheet("""
                 QGroupBox {
+                    margin-top: 16px;
                     font-size: 12px;
                     color: #aaaaaa;
                     border: 1px solid #16213e;
@@ -5029,8 +5036,9 @@ class FocusGuardianPro(QMainWindow):
         try:
             # Контейнер для центральной панели
             center_panel = QFrame()
+            center_panel.setObjectName("center_panel")
             center_panel.setStyleSheet("""
-                QFrame {
+                QFrame#center_panel {
                     background-color: #16213e;
                     border-radius: 10px;
                     border: 2px solid #0f3460;
@@ -5104,6 +5112,7 @@ class FocusGuardianPro(QMainWindow):
             session_group = QGroupBox("⏰ ТЕКУЩАЯ СЕССИЯ")
             session_group.setStyleSheet("""
                 QGroupBox {
+                    margin-top: 16px;
                     font-size: 16px;
                     color: #00adb5;
                     border: 2px solid #0f3460;
@@ -5178,8 +5187,8 @@ class FocusGuardianPro(QMainWindow):
             self.metric_widgets = {}
 
             metrics = [
-                ("🎯", "Фокус", "focus", "85%", "#00adb5"),
-                ("📈", "Продуктивность", "productivity", "85%", "#7ed321"),
+                ("🎯", "Фокус", "focus", "—", "#00adb5"),
+                ("📈", "Продуктивность", "productivity", "—", "#7ed321"),
                 ("⏱️", "Время", "time", "0 мин", "#f5a623"),
                 ("⚠️", "Предупреждения", "warnings", "0", "#ff6b6b"),
                 ("🚫", "Блокировки", "blocks", "0", "#9013fe"),
@@ -5253,6 +5262,7 @@ class FocusGuardianPro(QMainWindow):
     def create_metric_widget(self, icon: str, name: str, value: str, color: str) -> QWidget:
         """Создание виджета метрики"""
         widget = QWidget()
+        widget.setObjectName("card")
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(5)
@@ -5306,7 +5316,7 @@ class FocusGuardianPro(QMainWindow):
 
         # Фон виджета
         widget.setStyleSheet("""
-            QWidget {
+            QWidget#card {
                 background-color: #1a1a2e;
                 border-radius: 8px;
                 border: 1px solid #0f3460;
@@ -5424,7 +5434,7 @@ class FocusGuardianPro(QMainWindow):
         self.processes_table.setColumnCount(9)
         self.processes_table.setHorizontalHeaderLabels([
             "Процесс", "PID", "CPU%", "Память%", "Статус",
-            "Предупреждений", "Блокировка", "Исключение", "Действия"
+            "Предупреждений", "Статус", "Исключение", "Действия"
         ])
 
         # Настройка таблицы
@@ -5538,9 +5548,9 @@ class FocusGuardianPro(QMainWindow):
         self.cpu_progress.setFormat("%p%")
         cpu_layout.addWidget(self.cpu_progress)
 
-        cpu_detail_label = QLabel("Ядра: 0 | Температура: N/A")
-        cpu_detail_label.setStyleSheet("font-size: 11px; color: #aaaaaa;")
-        cpu_layout.addWidget(cpu_detail_label)
+        self.cpu_detail_label = QLabel("Ядра: 0 | Температура: N/A")
+        self.cpu_detail_label.setStyleSheet("font-size: 11px; color: #aaaaaa;")
+        cpu_layout.addWidget(self.cpu_detail_label)
 
         cpu_group.setLayout(cpu_layout)
         system_layout.addWidget(cpu_group, 0, 0)
@@ -5555,9 +5565,9 @@ class FocusGuardianPro(QMainWindow):
         self.memory_progress.setFormat("%p%")
         memory_layout.addWidget(self.memory_progress)
 
-        memory_detail_label = QLabel("Использовано: 0 MB | Всего: 0 MB")
-        memory_detail_label.setStyleSheet("font-size: 11px; color: #aaaaaa;")
-        memory_layout.addWidget(memory_detail_label)
+        self.memory_detail_label = QLabel("Использовано: 0 MB | Всего: 0 MB")
+        self.memory_detail_label.setStyleSheet("font-size: 11px; color: #aaaaaa;")
+        memory_layout.addWidget(self.memory_detail_label)
 
         memory_group.setLayout(memory_layout)
         system_layout.addWidget(memory_group, 0, 1)
@@ -5572,9 +5582,9 @@ class FocusGuardianPro(QMainWindow):
         self.disk_progress.setFormat("%p%")
         disk_layout.addWidget(self.disk_progress)
 
-        disk_detail_label = QLabel("Свободно: 0 GB | Всего: 0 GB")
-        disk_detail_label.setStyleSheet("font-size: 11px; color: #aaaaaa;")
-        disk_layout.addWidget(disk_detail_label)
+        self.disk_detail_label = QLabel("Свободно: 0 GB | Всего: 0 GB")
+        self.disk_detail_label.setStyleSheet("font-size: 11px; color: #aaaaaa;")
+        disk_layout.addWidget(self.disk_detail_label)
 
         disk_group.setLayout(disk_layout)
         system_layout.addWidget(disk_group, 1, 0)
@@ -5672,6 +5682,7 @@ class FocusGuardianPro(QMainWindow):
             timer_group = QGroupBox("⏰ ТАЙМЕР СЕССИИ")
             timer_group.setStyleSheet("""
                 QGroupBox {
+                    margin-top: 16px;
                     font-size: 16px;
                     color: #00adb5;
                     border: 2px solid #0f3460;
@@ -5788,25 +5799,28 @@ class FocusGuardianPro(QMainWindow):
         stats_grid = QGridLayout()
         stats_grid.setSpacing(15)
 
+        self.overall_stat_labels = {}
+
         # Показатели статистики
         stats_items = [
-            ("Всего сессий", "0", "#00adb5"),
-            ("Общее время", "0 мин", "#7ed321"),
-            ("Средний фокус", "0%", "#f5a623"),
-            ("Средняя продуктивность", "0%", "#9013fe"),
-            ("Лучший фокус", "0%", "#ff6b6b"),
-            ("Лучшая продуктивность", "0%", "#00adb5"),
-            ("Самая длинная сессия", "0 мин", "#f5a623"),
-            ("Всего предупреждений", "0", "#ff6b6b"),
-            ("Всего блокировок", "0", "#9013fe"),
-            ("Текущая серия", "0 дней", "#00fff5"),
-            ("Лучшая серия", "0 дней", "#ff5722"),
-            ("Достижений", "0/15", "#4caf50")
+            ("Всего сессий", "—", "#00adb5"),
+            ("Общее время", "—", "#7ed321"),
+            ("Средний фокус", "—", "#f5a623"),
+            ("Всего отвлечений", "—", "#9013fe"),
+            ("Лучший фокус", "—", "#ff6b6b"),
+            ("Попыток после блокировки", "—", "#00adb5"),
+            ("Самая длинная сессия", "—", "#f5a623"),
+            ("Всего предупреждений", "—", "#ff6b6b"),
+            ("Всего блокировок", "—", "#9013fe"),
+            ("Текущая серия", "—", "#00fff5"),
+            ("Лучшая серия", "—", "#ff5722"),
+            ("Достижений", "—", "#4caf50")
         ]
 
         for i, (name, value, color) in enumerate(stats_items):
             # Контейнер для показателя
             stat_widget = QWidget()
+            stat_widget.setObjectName("card")
             stat_layout = QVBoxLayout(stat_widget)
             stat_layout.setContentsMargins(10, 10, 10, 10)
 
@@ -5832,10 +5846,11 @@ class FocusGuardianPro(QMainWindow):
                 }
             """)
             stat_layout.addWidget(value_label)
+            self.overall_stat_labels[name] = value_label
 
             # Стиль контейнера
             stat_widget.setStyleSheet("""
-                QWidget {
+                QWidget#card {
                     background-color: #1a1a2e;
                     border-radius: 8px;
                     border: 1px solid #0f3460;
@@ -5857,37 +5872,35 @@ class FocusGuardianPro(QMainWindow):
                 margin-top: 15px;
             }
         """)
-        btn_refresh_stats.clicked.connect(self.refresh_statistics)
+        btn_refresh_stats.clicked.connect(lambda: self.refresh_statistics())
         layout.addWidget(btn_refresh_stats)
 
         return tab
 
-    def create_daily_stats_tab(self) -> QWidget:
-        """Создание вкладки дневной статистики"""
+    def _create_period_stats_tab(self, key: str) -> QWidget:
+        """Вкладка статистики за период; текст заполняет refresh_statistics"""
         tab = QWidget()
         layout = QVBoxLayout(tab)
-
-        layout.addWidget(QLabel("📅 Дневная статистика будет здесь..."))
-
+        label = QLabel("—")
+        label.setStyleSheet("font-size: 16px; padding: 15px;")
+        label.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        layout.addWidget(label)
+        if not hasattr(self, 'period_stat_labels'):
+            self.period_stat_labels = {}
+        self.period_stat_labels[key] = label
         return tab
+
+    def create_daily_stats_tab(self) -> QWidget:
+        """Создание вкладки дневной статистики"""
+        return self._create_period_stats_tab('day')
 
     def create_weekly_stats_tab(self) -> QWidget:
         """Создание вкладки недельной статистики"""
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
-
-        layout.addWidget(QLabel("📈 Недельная статистика будет здесь..."))
-
-        return tab
+        return self._create_period_stats_tab('week')
 
     def create_monthly_stats_tab(self) -> QWidget:
         """Создание вкладки месячной статистики"""
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
-
-        layout.addWidget(QLabel("🗓️ Месячная статистика будет здесь..."))
-
-        return tab
+        return self._create_period_stats_tab('month')
 
     def create_esp32_page(self):
         """Создание страницы ESP32"""
@@ -5921,6 +5934,7 @@ class FocusGuardianPro(QMainWindow):
             connect_group = QGroupBox("🌐 ПОДКЛЮЧЕНИЕ")
             connect_group.setStyleSheet("""
                 QGroupBox {
+                    margin-top: 16px;
                     font-size: 16px;
                     color: #00adb5;
                     border: 2px solid #0f3460;
@@ -6126,27 +6140,16 @@ class FocusGuardianPro(QMainWindow):
 
             # Заголовок
             title_label = QLabel("🎮 ИГРОВОЙ РЕЖИМ")
-            title_label.setStyleSheet("""
-                QLabel {
-                    font-size: 32px;
-                    font-weight: bold;
-                    color: #ff6b6b;
-                    text-align: center;
-                    padding: 20px;
-                    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                        stop:0 #ff0080, stop:0.2 #ff6b6b, stop:0.4 #f5a623,
-                        stop:0.6 #7ed321, stop:0.8 #00adb5, stop:1 #9013fe);
-                    -webkit-background-clip: text;
-                    -webkit-text-fill-color: transparent;
-                    background-clip: text;
-                }
-            """)
+            title_label.setStyleSheet(
+                "font-size: 28px; font-weight: bold; color: white; padding: 16px;"
+                " background-color: #0f3460; border-radius: 8px;")
             content_layout.addWidget(title_label)
 
             # Профиль игрока
             profile_group = QGroupBox("👤 ПРОФИЛЬ ИГРОКА")
             profile_group.setStyleSheet("""
                 QGroupBox {
+                    margin-top: 16px;
                     font-size: 18px;
                     color: #00adb5;
                     border: 3px solid #0f3460;
@@ -6220,7 +6223,7 @@ class FocusGuardianPro(QMainWindow):
             profile_layout.addWidget(level_progress, 2, 0, 1, 2)
 
             # Достижения
-            achievements_label = QLabel("🏆 Достижения: 0/15")
+            achievements_label = QLabel("🏆 Достижения: не отслеживаются")
             achievements_label.setStyleSheet("""
                 QLabel {
                     font-size: 16px;
@@ -6232,6 +6235,7 @@ class FocusGuardianPro(QMainWindow):
 
             # Серия дней
             streak_label = QLabel("🔥 Серия дней: 0")
+            self.gaming_streak = streak_label
             streak_label.setStyleSheet("""
                 QLabel {
                     font-size: 16px;
@@ -6243,6 +6247,7 @@ class FocusGuardianPro(QMainWindow):
 
             # Опыт
             exp_label = QLabel("⭐ Опыт: 0")
+            self.gaming_exp = exp_label
             exp_label.setStyleSheet("""
                 QLabel {
                     font-size: 16px;
@@ -6256,7 +6261,7 @@ class FocusGuardianPro(QMainWindow):
             content_layout.addWidget(profile_group)
 
             # Таблица лидеров
-            leaderboard_group = QGroupBox("🏆 ТАБЛИЦА ЛИДЕРОВ")
+            leaderboard_group = QGroupBox("🏆 ТАБЛИЦА ЛИДЕРОВ (общий рейтинг пока недоступен)")
             leaderboard_group.setStyleSheet(profile_group.styleSheet())
 
             leaderboard_layout = QVBoxLayout()
@@ -6281,30 +6286,8 @@ class FocusGuardianPro(QMainWindow):
                 }
             """)
 
-            # Заполняем тестовыми данными
-            self.leaderboard_table.setRowCount(10)
-            for i in range(10):
-                # Место
-                self.leaderboard_table.setItem(i, 0, QTableWidgetItem(f"{i+1}"))
-
-                # Имя игрока
-                names = ["Мастер Фокуса", "Профи Концентрации", "Гуру Продуктивности",
-                        "Стратег Времени", "Повелитель Сессий", "Хранитель Внимания",
-                        "Магистр Контроля", "Виртуоз Фокусировки", "Эксперт Сосредоточения",
-                        "Адепт Концентрации"]
-                self.leaderboard_table.setItem(i, 1, QTableWidgetItem(names[i % len(names)]))
-
-                # Уровень
-                self.leaderboard_table.setItem(i, 2, QTableWidgetItem(str(random.randint(10, 50))))
-
-                # Опыт
-                self.leaderboard_table.setItem(i, 3, QTableWidgetItem(str(random.randint(1000, 10000))))
-
-                # Сессии
-                self.leaderboard_table.setItem(i, 4, QTableWidgetItem(str(random.randint(50, 500))))
-
-                # Серия
-                self.leaderboard_table.setItem(i, 5, QTableWidgetItem(str(random.randint(1, 30))))
+            # Общего рейтинга нет (нет сервера), таблица остаётся пустой
+            self.leaderboard_table.setRowCount(0)
 
             self.leaderboard_table.resizeColumnsToContents()
             leaderboard_layout.addWidget(self.leaderboard_table)
@@ -6320,10 +6303,10 @@ class FocusGuardianPro(QMainWindow):
 
             # Ежедневные задания
             daily_quests = [
-                ("✅ Провести 1 сессию", "10 опыта", "75%"),
-                ("✅ Работать 60+ минут", "25 опыта", "40%"),
-                ("✅ Достичь 90%+ фокуса", "15 опыта", "60%"),
-                ("✅ Без блокировок", "20 опыта", "90%")
+                ("☐ Провести 1 сессию", "10 опыта", "не отслеживается"),
+                ("☐ Работать 60+ минут", "25 опыта", "не отслеживается"),
+                ("☐ Достичь 90%+ фокуса", "15 опыта", "не отслеживается"),
+                ("☐ Без блокировок", "20 опыта", "не отслеживается")
             ]
 
             for quest, reward, progress in daily_quests:
@@ -6458,6 +6441,7 @@ class FocusGuardianPro(QMainWindow):
         session_group = QGroupBox("⏰ НАСТРОЙКИ СЕССИЙ")
         session_group.setStyleSheet("""
             QGroupBox {
+                margin-top: 16px;
                 font-size: 14px;
                 color: #00adb5;
                 border: 2px solid #0f3460;
@@ -6584,6 +6568,7 @@ class FocusGuardianPro(QMainWindow):
         allowed_group = QGroupBox("✅ РАЗРЕШЕННЫЕ ПРИЛОЖЕНИЯ")
         allowed_group.setStyleSheet("""
             QGroupBox {
+                margin-top: 16px;
                 font-size: 14px;
                 color: #00adb5;
                 border: 2px solid #0f3460;
@@ -6611,7 +6596,8 @@ class FocusGuardianPro(QMainWindow):
 
         # Поле для ввода приложений
         self.settings_allowed_apps = QTextEdit()
-        self.settings_allowed_apps.setPlainText("chrome.exe\nfirefox.exe\nnotepad.exe\ncode.exe\n")
+        self.settings_allowed_apps.setPlainText(
+            "\n".join(self.config.get_user_setting("allowed_apps") or sorted(DEFAULT_ALLOWED)) + "\n")
         self.settings_allowed_apps.setMaximumHeight(200)
         self.settings_allowed_apps.setStyleSheet("""
             QTextEdit {
@@ -6670,7 +6656,11 @@ class FocusGuardianPro(QMainWindow):
         # Кнопки управления исключениями
         exceptions_buttons = QHBoxLayout()
 
-        btn_add_exception = QPushButton("➕ Добавить")
+        btn_from_running = QPushButton("📋 Выбрать из запущенных")
+        btn_from_running.clicked.connect(self.add_exceptions_from_running)
+        exceptions_buttons.addWidget(btn_from_running)
+
+        btn_add_exception = QPushButton("✏️ Вручную")
         btn_add_exception.setStyleSheet("""
             QPushButton {
                 background-color: #7ed321;
@@ -6721,6 +6711,7 @@ class FocusGuardianPro(QMainWindow):
         blocking_group = QGroupBox("🚫 НАСТРОЙКИ БЛОКИРОВКИ")
         blocking_group.setStyleSheet("""
             QGroupBox {
+                margin-top: 16px;
                 font-size: 14px;
                 color: #00adb5;
                 border: 2px solid #0f3460;
@@ -6969,7 +6960,7 @@ class FocusGuardianPro(QMainWindow):
             page = QWidget()
             layout = QVBoxLayout(page)
 
-            layout.addWidget(QLabel("🔍 Аналитика будет здесь..."))
+            layout.addWidget(QLabel("🔍 Аналитика: раздел в разработке"))
 
             # Добавляем страницу в stacked widget
             self.stacked_widget.addWidget(page)
@@ -6985,7 +6976,7 @@ class FocusGuardianPro(QMainWindow):
             page = QWidget()
             layout = QVBoxLayout(page)
 
-            layout.addWidget(QLabel("🛡️ Безопасность будет здесь..."))
+            layout.addWidget(QLabel("🛡️ Безопасность: раздел в разработке"))
 
             # Добавляем страницу в stacked widget
             self.stacked_widget.addWidget(page)
@@ -7000,9 +6991,10 @@ class FocusGuardianPro(QMainWindow):
         try:
             # Контейнер для правой панели
             right_panel = QFrame()
+            right_panel.setObjectName("right_panel")
             right_panel.setFixedWidth(300)
             right_panel.setStyleSheet("""
-                QFrame {
+                QFrame#right_panel {
                     background-color: #1a1a2e;
                     border-radius: 10px;
                     border: 2px solid #16213e;
@@ -7018,6 +7010,7 @@ class FocusGuardianPro(QMainWindow):
             assistant_group = QGroupBox("🤖 ПОМОЩНИК")
             assistant_group.setStyleSheet("""
                 QGroupBox {
+                    margin-top: 16px;
                     font-size: 16px;
                     font-weight: bold;
                     color: #00adb5;
@@ -7062,7 +7055,7 @@ class FocusGuardianPro(QMainWindow):
             focus_label.setStyleSheet("font-size: 12px; color: #aaaaaa;")
             focus_layout.addWidget(focus_label)
 
-            self.focus_value_label = QLabel("85%")
+            self.focus_value_label = QLabel("—")
             self.focus_value_label.setStyleSheet("font-size: 14px; font-weight: bold; color: white;")
             focus_layout.addWidget(self.focus_value_label)
 
@@ -7077,7 +7070,7 @@ class FocusGuardianPro(QMainWindow):
             productivity_label.setStyleSheet("font-size: 12px; color: #aaaaaa;")
             productivity_layout.addWidget(productivity_label)
 
-            self.productivity_value_label = QLabel("85%")
+            self.productivity_value_label = QLabel("—")
             self.productivity_value_label.setStyleSheet("font-size: 14px; font-weight: bold; color: white;")
             productivity_layout.addWidget(self.productivity_value_label)
 
@@ -7123,19 +7116,19 @@ class FocusGuardianPro(QMainWindow):
                 f"🎯 FOCUS GUARDIAN PRO\n"
                 f"Версия: {SystemConstants.VERSION}\n\n"
                 "Включено:\n"
-                "• Реальная блокировка\n"
+                "• Блокировка приложений\n"
                 "• Мониторинг процессов\n"
-                "• Искусственный интеллект\n"
-                "• Геймификация\n"
-                "• Поддержка ESP32\n\n"
-                "📊 Сегодня: 0 сессий\n"
-                "⏱️ Время: 0 минут\n"
-                "🎯 Средний фокус: 0%"
+                "• История сессий\n"
+                "• ESP32 / ИИ: в разработке"
             )
             info_text.setStyleSheet("font-size: 11px; color: #888888; padding: 10px;")
             info_text.setWordWrap(True)
 
             info_layout.addWidget(info_text)
+
+            self.today_stats_label = QLabel("")
+            self.today_stats_label.setStyleSheet("font-size: 11px; color: #888888; padding: 10px;")
+            info_layout.addWidget(self.today_stats_label)
             info_group.setLayout(info_layout)
             right_layout.addWidget(info_group)
 
@@ -7342,12 +7335,12 @@ class FocusGuardianPro(QMainWindow):
                     "🎯 Добро пожаловать в Focus Guardian Pro - вашу личную систему "
                     "для повышения концентрации и продуктивности!\n\n"
                     "🌟 Возможности системы:\n"
-                    "• Реальная блокировка отвлекающих приложений\n"
-                    "• Мониторинг процессов в реальном времени\n"
-                    "• Поддержка устройств ESP32 для детекции усталости\n"
-                    "• Игровая система с уровнями и достижениями\n"
-                    "• Искусственный интеллект для анализа поведения\n"
-                    "• Подробная статистика и аналитика\n\n"
+                    "• Блокировка отвлекающих приложений: три предупреждения, "
+                    "затем окно сворачивается и не раскрывается\n"
+                    "• Мониторинг процессов\n"
+                    "• История сессий и показатель «фокус по приложениям»\n"
+                    "• Игровая система с уровнями (заготовка)\n"
+                    "• ESP32 и анализ усталости: в разработке\n\n"
                     "💡 Совет: Начните с настройки разрешенных приложений "
                     "и попробуйте начать свою первую сессию!"
                 )
@@ -7384,10 +7377,11 @@ class FocusGuardianPro(QMainWindow):
                 'warnings': 0,
                 'blocks': 0,
                 'distractions': 0,
-                'focus_score': 85,
-                'productivity_score': 85,
+                'focus_score': None,          # считается по реальному времени в приложениях
+                'productivity_score': None,   # пока не измеряется
                 'status': 'active'
             }
+            self.current_session['db_id'] = self._db_create_session(goal)
 
             # Устанавливаем таймер
             self.session_time_remaining = duration * 60  # в секундах
@@ -7397,27 +7391,51 @@ class FocusGuardianPro(QMainWindow):
             self.session_active = True
             self.update_session_ui()
 
-            # Включаем блокировку если выбрано
-            if self.btn_toggle_blocking.isChecked():
-                self.blocker.is_blocking = True
-                self.blocker.session_active = True
+            # Блокировщик всегда знает, что сессия идёт; блокировка включается кнопкой
+            self.blocker.reset_blocked_apps()
+            self.blocker.reset_session_stats()
+            self.blocker.session_paused = False
+            self.blocker.snapshot_running()
+            self.blocker.session_active = True
+            self.blocker.max_warnings = self.max_warnings_spin.value()
+            self.blocker.is_blocking = self.btn_toggle_blocking.isChecked()
+            if self.blocker.is_blocking:
                 self.add_event("Сессия начата с блокировкой")
             else:
-                self.add_event("Сессия начата без блокировки")
+                self.add_event("Сессия начата без блокировки (фокус всё равно измеряется)")
+            self.update_live_metrics()
 
             # Обновляем статус
             self.status_label.setText(f"Сессия активна: {goal}")
             self.session_time_label.setText(f"Сессия: {duration}:00")
 
             # Показываем уведомление
+            connections = self._connection_summary()
+            self.add_event(connections.replace("\n", "; "))
             QMessageBox.information(self, "Сессия начата",
-                                  f"🎯 Сессия начата!\nЦель: {goal}\nДлительность: {duration} минут")
+                                  f"🎯 Сессия начата!\nЦель: {goal}\nДлительность: {duration} минут"
+                                  f"\n\nПодключения:\n{connections}")
 
             self.logger.info(f"Сессия начата: {goal} ({duration} минут)")
 
         except Exception as e:
             self.logger.error(f"Ошибка начала сессии: {e}")
             QMessageBox.critical(self, "Ошибка", f"Не удалось начать сессию: {str(e)}")
+
+    def _connection_summary(self) -> str:
+        """Что реально подключено прямо сейчас: ПК, телефон, аппаратная часть."""
+        lines = [f"💻 ПК: подключён ({platform.node() or 'этот компьютер'})"]
+        phone = any(d.get('type') in ('mobile', 'android') for d in list(self.network.devices.values()))
+        lines.append("📱 Телефон: подключён" if phone else "📱 Телефон: не подключён")
+        hardware = False
+        try:
+            url = f"http://{self.esp32_ip_edit.text().strip()}:{self.esp32_port_edit.text().strip()}/api/status"
+            hardware = requests.get(url, timeout=1).status_code == 200
+        except Exception:
+            pass
+        lines.append("🔌 Аппаратная часть (ESP32): подключена" if hardware
+                     else "🔌 Аппаратная часть (ESP32): не подключена")
+        return "\n".join(lines)
 
     def pause_session(self):
         """Пауза сессии"""
@@ -7466,12 +7484,13 @@ class FocusGuardianPro(QMainWindow):
 
             # Завершаем сессию
             end_time = datetime.now()
-            duration = (end_time - self.current_session['start_time']).seconds // 60
+            duration = round((end_time - self.current_session['start_time']).total_seconds() / 60)
 
             # Обновляем данные сессии
             self.current_session['end_time'] = end_time
             self.current_session['duration'] = duration
             self.current_session['status'] = 'completed'
+            self.current_session['focus_score'] = self.blocker.focus_percent()
 
             # Сохраняем сессию
             self.save_session()
@@ -7495,6 +7514,7 @@ class FocusGuardianPro(QMainWindow):
 
             # Очищаем текущую сессию
             self.current_session = None
+            self.update_live_metrics()
 
             self.logger.info(f"Сессия завершена, длительность: {duration} минут")
 
@@ -7526,6 +7546,9 @@ class FocusGuardianPro(QMainWindow):
 
                 # Обновляем статус в строке состояния
                 self.session_time_label.setText(f"Сессия: {minutes:02d}:{seconds:02d}")
+                self.update_live_metrics()
+                if self.session_time_remaining % 10 == 0:
+                    self.autosave_session()
 
                 # Проверяем завершение времени
                 if self.session_time_remaining <= 0:
@@ -7563,18 +7586,127 @@ class FocusGuardianPro(QMainWindow):
         except Exception as e:
             self.logger.error(f"Ошибка обновления UI сессии: {e}")
 
+    def _local_user_id(self) -> int:
+        """Id локального пользователя в БД (создаётся при первом обращении)."""
+        if getattr(self, '_local_user_id_cache', None):
+            return self._local_user_id_cache
+        row = self.database.execute_query(
+            "SELECT id FROM users WHERE username = ?", ("local",), fetch_one=True)
+        if row:
+            uid = row['id']
+        else:
+            uid = self.database.create_user("local", uuid.uuid4().hex, None, "Локальный пользователь")
+        self._local_user_id_cache = uid
+        return uid
+
+    def _db_create_session(self, goal: str):
+        """Создаёт запись о сессии в БД (время локальное). Возвращает id или None."""
+        try:
+            sid = self.database.execute_query(
+                "INSERT INTO sessions (user_id, start_time, goal, session_type) VALUES (?, ?, ?, 'work')",
+                (self._local_user_id(), datetime.now().strftime("%Y-%m-%d %H:%M:%S"), goal))
+            self.database.commit()
+            return sid
+        except Exception as e:
+            self.logger.error(f"Не удалось создать запись о сессии в БД: {e}")
+            return None
+
+    def autosave_session(self):
+        """Промежуточная запись идущей сессии: данные не пропадут, если программу закроют."""
+        try:
+            cs = self.current_session
+            if not cs or not cs.get('db_id'):
+                return
+            now = datetime.now()
+            focus = self.blocker.focus_percent()
+            self.database.execute_query(
+                "UPDATE sessions SET end_time=?, duration=?, focus_score=?, warnings=?, blocks=?,"
+                " distractions=?, notes=? WHERE id=?",
+                (now.strftime("%Y-%m-%d %H:%M:%S"),
+                 round((now - cs['start_time']).total_seconds() / 60),
+                 focus or 0, cs['warnings'], cs['blocks'], cs['distractions'],
+                 None if focus is not None else "focus_not_measured", cs['db_id']))
+            self.database.commit()
+            self.refresh_statistics()
+        except Exception as e:
+            self.logger.error(f"Ошибка автосохранения сессии: {e}")
+
     def save_session(self):
-        """Сохранение сессии"""
+        """Сохранение завершённой сессии в БД"""
         try:
             if not self.current_session:
                 return
-
-            # Здесь должна быть логика сохранения в базу данных
-            # Пока просто логируем
-            self.logger.info(f"Сессия сохранена: {self.current_session}")
-
+            cs = self.current_session
+            sid = cs.get('db_id')
+            if not sid:
+                return
+            measured = cs.get('focus_score') is not None
+            fields = dict(
+                end_time=cs['end_time'].strftime("%Y-%m-%d %H:%M:%S"),
+                duration=cs['duration'],
+                focus_score=cs['focus_score'] if measured else 0,
+                productivity_score=0,   # не измеряется; в таблицах показывается как «—»
+                warnings=cs.get('warnings', 0),
+                blocks=cs.get('blocks', 0),
+                distractions=cs.get('distractions', 0),
+                notes="focus_not_measured" if not measured else None,
+            )
+            try:
+                self.database.complete_session(sid, **fields)
+            except Exception as e:
+                # статистика пользователя могла не обновиться, сама сессия записана
+                self.logger.error(f"Ошибка обновления статистики после сессии: {e}")
+            self.database.cache.clear()
+            self.refresh_statistics()
+            self.logger.info(f"Сессия {sid} сохранена в БД")
         except Exception as e:
             self.logger.error(f"Ошибка сохранения сессии: {e}")
+
+    def update_live_metrics(self):
+        """Показатели в правой панели и на главной: только реальные значения, иначе «—»."""
+        try:
+            cs = self.current_session if self.session_active else None
+            focus = self.blocker.focus_percent() if cs else None
+            focus_txt = f"{focus:.0f}%" if focus is not None else "—"
+            self.focus_value_label.setText(focus_txt)
+            self.productivity_value_label.setText("—")
+            mw = self.metric_widgets
+            if 'focus' in mw:
+                mw['focus'].value_label.setText(focus_txt)
+                if hasattr(mw['focus'], 'progress_bar'):
+                    mw['focus'].progress_bar.setValue(int(focus or 0))
+            if 'productivity' in mw:
+                mw['productivity'].value_label.setText("—")
+                if hasattr(mw['productivity'], 'progress_bar'):
+                    mw['productivity'].progress_bar.setValue(0)
+            if 'warnings' in mw:
+                mw['warnings'].value_label.setText(str(cs['warnings']) if cs else "0")
+            if 'blocks' in mw:
+                mw['blocks'].value_label.setText(str(cs['blocks']) if cs else "0")
+            if 'time' in mw:
+                minutes = int((datetime.now() - cs['start_time']).total_seconds() // 60) if cs else 0
+                mw['time'].value_label.setText(f"{minutes} мин")
+        except Exception as e:
+            self.logger.debug(f"Не удалось обновить показатели: {e}")
+
+    def show_toast(self, text: str, color: str = "#f5a623", msec: int = 5000):
+        """Небольшое уведомление поверх окон (не забирает фокус)."""
+        try:
+            toast = QLabel(text)
+            toast.setWindowFlags(Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+            toast.setAttribute(Qt.WA_ShowWithoutActivating, True)
+            toast.setStyleSheet(
+                f"QLabel {{ background-color: #1a1a2e; color: white; border: 2px solid {color};"
+                f" border-radius: 8px; padding: 12px 16px; font-size: 15px; font-weight: bold; }}")
+            toast.adjustSize()
+            screen = QApplication.primaryScreen().availableGeometry()
+            toast.move(screen.right() - toast.width() - 20, screen.bottom() - toast.height() - 20)
+            toast.show()
+            self._toasts = getattr(self, '_toasts', [])
+            self._toasts.append(toast)
+            QTimer.singleShot(msec, lambda t=toast: (t.close(), self._toasts.remove(t) if t in self._toasts else None))
+        except Exception as e:
+            self.logger.debug(f"Не удалось показать уведомление: {e}")
 
     def show_session_results(self):
         """Показ результатов сессии"""
@@ -7585,6 +7717,11 @@ class FocusGuardianPro(QMainWindow):
             duration = self.current_session['duration']
             focus_score = self.current_session['focus_score']
             productivity_score = self.current_session['productivity_score']
+            focus_txt = f"{focus_score:.1f}%" if focus_score is not None else "не измерен"
+            focus_cls = ('good' if focus_score >= 90 else 'average' if focus_score >= 70 else 'bad') \
+                if focus_score is not None else 'average'
+            prod_txt = "не измеряется"
+            prod_cls = 'average'
             warnings = self.current_session['warnings']
             blocks = self.current_session['blocks']
             goal = self.current_session['goal']
@@ -7655,14 +7792,14 @@ class FocusGuardianPro(QMainWindow):
                     </div>
                     <div class="stat-row">
                         <span class="stat-label">🎯 Уровень фокуса:</span>
-                        <span class="stat-value {'good' if focus_score >= 90 else 'average' if focus_score >= 70 else 'bad'}">
-                            {focus_score:.1f}%
+                        <span class="stat-value {focus_cls}">
+                            {focus_txt}
                         </span>
                     </div>
                     <div class="stat-row">
                         <span class="stat-label">📊 Продуктивность:</span>
-                        <span class="stat-value {'good' if productivity_score >= 90 else 'average' if productivity_score >= 70 else 'bad'}">
-                            {productivity_score:.1f}%
+                        <span class="stat-value {prod_cls}">
+                            {prod_txt}
                         </span>
                     </div>
                     <div class="stat-row">
@@ -7769,7 +7906,10 @@ class FocusGuardianPro(QMainWindow):
                 # Обновляем настройки блокировщика
                 self.blocker.max_warnings = self.max_warnings_spin.value()
 
-                self.add_event("Блокировка включена")
+                if self.session_active:
+                    self.add_event("Блокировка включена")
+                else:
+                    self.add_event("Блокировка включена: заработает, когда начнётся сессия")
                 self.logger.info("Блокировка включена")
             else:
                 # Выключение блокировки
@@ -7824,13 +7964,22 @@ class FocusGuardianPro(QMainWindow):
                 warn_item.setTextAlignment(Qt.AlignCenter)
                 self.processes_table.setItem(i, 5, warn_item)
 
-                # Блокировка
+                # Статус
                 if proc['blocked']:
-                    block_item = QTableWidgetItem("🚫 Заблокирован")
+                    block_item = QTableWidgetItem("🚫 Скрыто")
                     block_item.setForeground(QColor("#ff6b6b"))
-                else:
-                    block_item = QTableWidgetItem("✅ Активен")
+                elif proc.get('protected'):
+                    block_item = QTableWidgetItem("🛡️ Системный")
+                    block_item.setForeground(QColor("#aaaaaa"))
+                elif proc['allowed']:
+                    block_item = QTableWidgetItem("✅ Разрешено")
                     block_item.setForeground(QColor("#7ed321"))
+                elif proc['warnings'] > 0:
+                    block_item = QTableWidgetItem(f"⚠️ Предупреждений: {proc['warnings']}")
+                    block_item.setForeground(QColor("#f5a623"))
+                else:
+                    block_item = QTableWidgetItem("не в списке")
+                    block_item.setForeground(QColor("#aaaaaa"))
                 self.processes_table.setItem(i, 6, block_item)
 
                 # Исключение
@@ -8025,6 +8174,44 @@ class FocusGuardianPro(QMainWindow):
 
         except Exception as e:
             self.logger.error(f"Ошибка загрузки исключений: {e}")
+
+    def add_exceptions_from_running(self):
+        """Галочками выбрать открытые программы, которые не нужно блокировать"""
+        apps = self.blocker.get_window_apps()
+        if not apps:
+            QMessageBox.information(self, "Запущенные программы",
+                                    "Открытых программ не найдено. Откройте нужную и повторите.")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Разрешить программы")
+        dialog.resize(520, 420)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Отметьте программы, которые можно использовать во время сессии:"))
+        listing = QListWidget()
+        for name, title in apps:
+            short = title if len(title) <= 45 else title[:45] + "…"
+            item = QListWidgetItem(f"{short}   ({name})")
+            item.setData(Qt.UserRole, name)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Checked if name in self.blocker.permanent_exceptions else Qt.Unchecked)
+            listing.addItem(item)
+        layout.addWidget(listing)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        for i in range(listing.count()):
+            item = listing.item(i)
+            name = item.data(Qt.UserRole)
+            if item.checkState() == Qt.Checked:
+                self.blocker.add_permanent_exception(name)
+            else:
+                self.blocker.permanent_exceptions.discard(name)
+        self.blocker.save_exceptions()
+        self.load_exceptions_to_list()
+        self.add_event("Список исключений обновлён")
 
     def add_exception_manually(self):
         """Добавление исключения вручную"""
@@ -8233,26 +8420,31 @@ class FocusGuardianPro(QMainWindow):
         """Сканирование сети на наличие устройств"""
         try:
             self.add_event("Сканирование сети...")
-
-            # В реальной системе здесь бы было сканирование сети
-            # Пока добавляем тестовые устройства
             self.network_devices_list.clear()
 
-            test_devices = [
-                "🤖 ESP32-CAM (192.168.1.100) - FocusGuardian_ESP32",
-                "📱 Смартфон (192.168.1.101) - Android Device",
-                "💻 Ноутбук (192.168.1.102) - Windows PC",
-                "🖥️ Компьютер (192.168.1.103) - Ubuntu Desktop"
-            ]
+            # Реальные данные: устройства из ARP-таблицы компьютера (те, с кем он недавно общался)
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            out = subprocess.run(["arp", "-a"], capture_output=True, text=True,
+                                 timeout=10, creationflags=flags).stdout
+            devices = []
+            for line in out.splitlines():
+                parts = line.split()
+                if len(parts) >= 3 and parts[0].count('.') == 3 and '-' in parts[1]:
+                    ip, mac = parts[0], parts[1].lower()
+                    first = int(ip.split('.')[0]) if ip.split('.')[0].isdigit() else 0
+                    if first >= 224 or ip.endswith('.255'):
+                        continue   # multicast и broadcast
+                    devices.append(f"🖥️ {ip} — MAC {mac}")
 
-            for device in test_devices:
+            for device in devices:
                 self.network_devices_list.addItem(device)
 
-            self.device_info_label.setText("Найдено 4 устройства в сети. Выберите устройство для подключения.")
-            self.add_event("Сканирование сети завершено: найдено 4 устройства")
+            self.device_info_label.setText(f"Найдено устройств: {len(devices)} (по ARP-таблице).")
+            self.add_event(f"Сканирование сети завершено: устройств {len(devices)}")
 
-            QMessageBox.information(self, "Сканирование завершено",
-                                  "Сканирование сети завершено. Найдено 4 устройства.")
+            if not devices:
+                QMessageBox.information(self, "Сканирование завершено",
+                                        "Устройств в ARP-таблице не найдено. ESP32 можно подключить вручную по IP.")
 
         except Exception as e:
             self.logger.error(f"Ошибка сканирования сети: {e}")
@@ -8260,165 +8452,230 @@ class FocusGuardianPro(QMainWindow):
 
     # ========== МЕТОДЫ ДЛЯ РАБОТЫ СО СТАТИСТИКОЙ ==========
 
+    @staticmethod
+    def _summarize_sessions(sessions: List[Dict]) -> Dict:
+        """Сводка по списку сессий. focus_avg/focus_best равны None, если фокус не измерялся."""
+        focus = [s['focus'] for s in sessions if s['focus'] is not None]
+        return {
+            'count': len(sessions),
+            'minutes': sum(s['duration'] for s in sessions),
+            'longest': max((s['duration'] for s in sessions), default=0),
+            'focus_avg': sum(focus) / len(focus) if focus else None,
+            'focus_best': max(focus) if focus else None,
+            'warnings': sum(s['warnings'] for s in sessions),
+            'blocks': sum(s['blocks'] for s in sessions),
+            'distractions': sum(s['distractions'] for s in sessions),
+            'after_block': sum(max(0, s['distractions'] - s['warnings']) for s in sessions),
+        }
+
+    @staticmethod
+    def _streaks(dates, today):
+        """(текущая серия, лучшая серия) в днях по датам сессий вида ГГГГ-ММ-ДД."""
+        days = sorted({datetime.strptime(d, "%Y-%m-%d").date() for d in dates})
+        best = run = 0
+        prev = None
+        for day in days:
+            run = run + 1 if prev and (day - prev).days == 1 else 1
+            best = max(best, run)
+            prev = day
+        current = run if prev and (today - prev).days <= 1 else 0
+        return current, best
+
     def refresh_statistics(self):
-        """Обновление статистики"""
+        """Заполняет статистику и счётчик «Сегодня» из базы данных"""
         try:
-            self.add_event("Обновление статистики...")
+            sessions = self._load_sessions_for_ui()
+            today = datetime.now().date()
+            since = {
+                'day': today,
+                'week': today - timedelta(days=today.weekday()),
+                'month': today.replace(day=1),
+            }
 
-            # Здесь должна быть логика загрузки статистики из базы данных
-            # Пока обновляем время
-            current_time = datetime.now().strftime("%H:%M:%S")
-            self.add_event(f"Статистика обновлена: {current_time}")
+            def pct(value):
+                return "—" if value is None else f"{value:.0f}%"
 
-            QMessageBox.information(self, "Статистика обновлена",
-                                  "Статистика успешно обновлена.")
+            total = self._summarize_sessions(sessions)
+            current, best = self._streaks([s['date'] for s in sessions], today)
+            values = {
+                "Всего сессий": str(total['count']),
+                "Общее время": f"{total['minutes']} мин",
+                "Средний фокус": pct(total['focus_avg']),
+                "Лучший фокус": pct(total['focus_best']),
+                "Самая длинная сессия": f"{total['longest']} мин",
+                "Всего предупреждений": str(total['warnings']),
+                "Всего блокировок": str(total['blocks']),
+                "Всего отвлечений": str(total['distractions']),
+                "Попыток после блокировки": str(total['after_block']),
+                "Текущая серия": f"{current} дн.",
+                "Лучшая серия": f"{best} дн.",
+            }
+            # достижения не измеряются: там остаётся «—»
+            for name, text in values.items():
+                if name in self.overall_stat_labels:
+                    self.overall_stat_labels[name].setText(text)
+
+            for key, start in since.items():
+                part = self._summarize_sessions(
+                    [s for s in sessions if s['date'] >= start.isoformat()])
+                self.period_stat_labels[key].setText(
+                    f"Сессий: {part['count']}\n"
+                    f"Время: {part['minutes']} мин\n"
+                    f"Средний фокус: {pct(part['focus_avg'])}\n"
+                    f"Предупреждений: {part['warnings']}\n"
+                    f"Блокировок: {part['blocks']}\n"
+                    f"Отвлечений: {part['distractions']}\n"
+                    f"Из них после блокировки: {part['after_block']}")
+                if key == 'day':
+                    self.today_stats_label.setText(
+                        f"📊 Сегодня: сессий {part['count']}\n"
+                        f"⏱️ Время: {part['minutes']} мин\n"
+                        f"🎯 Средний фокус: {pct(part['focus_avg'])}")
+
+            self._update_level(total['minutes'], current)
 
         except Exception as e:
             self.logger.error(f"Ошибка обновления статистики: {e}")
-            QMessageBox.critical(self, "Ошибка", f"Ошибка обновления статистики: {str(e)}")
+
+    def _update_level(self, minutes: int, streak: int):
+        """Уровень считается только из сохранённой истории: 2 очка опыта за минуту сессии."""
+        exp = minutes * 2
+        thresholds = self.gamification.level_thresholds
+        level = max(lv for lv, need in thresholds.items() if exp >= need)
+        next_need = thresholds.get(level + 1)
+        progress = 100 if next_need is None else int(
+            100 * (exp - thresholds[level]) / (next_need - thresholds[level]))
+        for label in (self.level_label, self.gaming_level):
+            label.setText(f"Уровень: {level}")
+        self.level_progress.setValue(progress)
+        self.gaming_level_progress.setValue(progress)
+        self.gaming_exp.setText(f"⭐ Опыт: {exp}")
+        self.gaming_streak.setText(f"🔥 Серия дней: {streak}")
+
+    def _apply_profile(self):
+        """Имя, цвет аватара и дневная цель из сохранённого профиля."""
+        name = self.user_profile.get("name") or "Гость"
+        self.username_label.setText(name)
+        self.gaming_username.setText(name)
+        color = self.user_profile.get("color")
+        if color:
+            self.avatar_widget.set_color(QColor(color))
+            self.gaming_avatar.set_color(QColor(color))
+        self.settings_daily_goal.setValue(int(self.user_profile.get("daily_goal", 120)))
+
+    def _load_sessions_for_ui(self) -> List[Dict]:
+        """Сессии из БД в удобном для таблицы виде. Пустая история даёт пустой список."""
+        try:
+            self.database.cache.clear()
+            rows = self.database.get_user_sessions(self._local_user_id(), limit=100000)
+        except Exception as e:
+            self.logger.error(f"Не удалось прочитать сессии из БД: {e}")
+            return []
+        result = []
+        for r in rows:
+            if not r.get('end_time'):
+                continue   # незавершённые (например, программу закрыли посреди сессии)
+            try:
+                st = datetime.strptime(str(r['start_time'])[:19], "%Y-%m-%d %H:%M:%S")
+                en = datetime.strptime(str(r['end_time'])[:19], "%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                continue
+            measured = (r.get('notes') != "focus_not_measured")
+            result.append({
+                'id': r['id'],
+                'date': st.strftime("%Y-%m-%d"),
+                'time': f"{st.strftime('%H:%M')} - {en.strftime('%H:%M')}",
+                'duration': r.get('duration') or 0,
+                'focus': r.get('focus_score') if measured else None,
+                'warnings': r.get('warnings') or 0,
+                'blocks': r.get('blocks') or 0,
+                'distractions': r.get('distractions') or 0,
+                'goal': r.get('goal') or '',
+            })
+        return result
 
     def refresh_sessions_table(self):
-        """Обновление таблицы сессий"""
+        """Обновление таблицы сессий: только реальные записи из базы данных"""
         try:
-            # Очищаем таблицу
             self.sessions_table.setRowCount(0)
+            sessions = self._load_sessions_for_ui()
 
-            # В реальной системе здесь бы загружались данные из базы данных
-            # Пока создаем тестовые данные
-            test_sessions = [
-                {
-                    'id': 1,
-                    'date': '2024-01-15',
-                    'time': '10:00 - 10:25',
-                    'duration': 25,
-                    'focus': 92,
-                    'productivity': 88,
-                    'warnings': 0,
-                    'goal': 'Закончить проект'
-                },
-                {
-                    'id': 2,
-                    'date': '2024-01-15',
-                    'time': '14:00 - 14:30',
-                    'duration': 30,
-                    'focus': 85,
-                    'productivity': 82,
-                    'warnings': 1,
-                    'goal': 'Изучить Python'
-                },
-                {
-                    'id': 3,
-                    'date': '2024-01-14',
-                    'time': '09:30 - 10:30',
-                    'duration': 60,
-                    'focus': 78,
-                    'productivity': 75,
-                    'warnings': 3,
-                    'goal': 'Работа над документацией'
-                }
-            ]
-
-            # Заполняем таблицу
-            for i, session in enumerate(test_sessions):
+            for i, session in enumerate(sessions):
                 self.sessions_table.insertRow(i)
 
-                # ID
                 id_item = QTableWidgetItem(str(session['id']))
                 id_item.setTextAlignment(Qt.AlignCenter)
                 self.sessions_table.setItem(i, 0, id_item)
-
-                # Дата
                 self.sessions_table.setItem(i, 1, QTableWidgetItem(session['date']))
-
-                # Время
                 self.sessions_table.setItem(i, 2, QTableWidgetItem(session['time']))
 
-                # Длительность
                 duration_item = QTableWidgetItem(f"{session['duration']} мин")
                 duration_item.setTextAlignment(Qt.AlignCenter)
                 self.sessions_table.setItem(i, 3, duration_item)
 
-                # Фокус
-                focus_item = QTableWidgetItem(f"{session['focus']}%")
-                focus_item.setTextAlignment(Qt.AlignCenter)
-
-                # Цвет в зависимости от значения
-                if session['focus'] >= 90:
-                    focus_item.setForeground(QColor("#7ed321"))
-                elif session['focus'] >= 70:
-                    focus_item.setForeground(QColor("#f5a623"))
+                if session['focus'] is None:
+                    focus_item = QTableWidgetItem("—")
                 else:
-                    focus_item.setForeground(QColor("#ff6b6b"))
-
+                    focus_item = QTableWidgetItem(f"{session['focus']:.0f}%")
+                    if session['focus'] >= 90:
+                        focus_item.setForeground(QColor("#7ed321"))
+                    elif session['focus'] >= 70:
+                        focus_item.setForeground(QColor("#f5a623"))
+                    else:
+                        focus_item.setForeground(QColor("#ff6b6b"))
+                focus_item.setTextAlignment(Qt.AlignCenter)
                 self.sessions_table.setItem(i, 4, focus_item)
 
-                # Продуктивность
-                prod_item = QTableWidgetItem(f"{session['productivity']}%")
+                prod_item = QTableWidgetItem("—")   # продуктивность не измеряется
                 prod_item.setTextAlignment(Qt.AlignCenter)
-
-                if session['productivity'] >= 90:
-                    prod_item.setForeground(QColor("#7ed321"))
-                elif session['productivity'] >= 70:
-                    prod_item.setForeground(QColor("#f5a623"))
-                else:
-                    prod_item.setForeground(QColor("#ff6b6b"))
-
                 self.sessions_table.setItem(i, 5, prod_item)
 
-                # Предупреждения
                 warn_item = QTableWidgetItem(str(session['warnings']))
                 warn_item.setTextAlignment(Qt.AlignCenter)
-
                 if session['warnings'] == 0:
                     warn_item.setForeground(QColor("#7ed321"))
                 elif session['warnings'] <= 3:
                     warn_item.setForeground(QColor("#f5a623"))
                 else:
                     warn_item.setForeground(QColor("#ff6b6b"))
-
                 self.sessions_table.setItem(i, 6, warn_item)
 
-                # Цель
                 self.sessions_table.setItem(i, 7, QTableWidgetItem(session['goal']))
 
-            # Автоматически подгоняем ширину столбцов
             self.sessions_table.resizeColumnsToContents()
-
-            self.logger.debug("Таблица сессий обновлена")
+            self.logger.debug(f"Таблица сессий обновлена: {len(sessions)} записей")
 
         except Exception as e:
             self.logger.error(f"Ошибка обновления таблицы сессий: {e}")
 
     def export_sessions(self):
-        """Экспорт сессий"""
+        """Экспорт реальных сессий из базы данных в CSV"""
         try:
+            sessions = self._load_sessions_for_ui()
+            if not sessions:
+                QMessageBox.information(self, "Экспорт", "Нет завершённых сессий для экспорта.")
+                return
+
             filename, _ = QFileDialog.getSaveFileName(
                 self, "Экспорт сессий",
                 "sessions.csv", "CSV Files (*.csv)"
             )
 
             if filename:
-                # В реальной системе здесь бы экспортировались данные из базы данных
-                # Пока создаем тестовые данные
-                with open(filename, 'w', newline='', encoding='utf-8') as f:
-                    writer = csv.writer(f)
+                with open(filename, 'w', newline='', encoding='utf-8-sig') as f:
+                    writer = csv.writer(f, delimiter=';')
                     writer.writerow([
-                        'ID', 'Дата', 'Время начала', 'Время окончания',
-                        'Длительность (мин)', 'Фокус (%)', 'Продуктивность (%)',
-                        'Предупреждений', 'Блокировок', 'Отвлечений', 'Цель сессии'
+                        'ID', 'Дата', 'Время', 'Длительность (мин)', 'Фокус по приложениям (%)',
+                        'Предупреждений', 'Скрытий приложений', 'Цель сессии'
                     ])
+                    for r in sessions:
+                        writer.writerow([
+                            r['id'], r['date'], r['time'], r['duration'],
+                            '' if r['focus'] is None else f"{r['focus']:.1f}",
+                            r['warnings'], r['blocks'], r['goal']
+                        ])
 
-                    # Тестовые данные
-                    test_data = [
-                        [1, '2024-01-15', '10:00', '10:25', 25, 92, 88, 0, 0, 2, 'Закончить проект'],
-                        [2, '2024-01-15', '14:00', '14:30', 30, 85, 82, 1, 0, 3, 'Изучить Python'],
-                        [3, '2024-01-14', '09:30', '10:30', 60, 78, 75, 3, 1, 5, 'Работа над документацией']
-                    ]
-
-                    for row in test_data:
-                        writer.writerow(row)
-
-                QMessageBox.information(self, "Экспорт", "Сессии успешно экспортированы!")
+                QMessageBox.information(self, "Экспорт", f"Экспортировано сессий: {len(sessions)}")
                 self.add_event(f"Сессии экспортированы в {filename}")
                 self.logger.info(f"Сессии экспортированы в {filename}")
 
@@ -8427,7 +8684,7 @@ class FocusGuardianPro(QMainWindow):
             QMessageBox.critical(self, "Ошибка", f"Ошибка экспорта: {str(e)}")
 
     def view_session_details(self):
-        """Просмотр деталей сессии"""
+        """Просмотр деталей сессии (данные из таблицы, то есть из БД)"""
         try:
             selected_items = self.sessions_table.selectedItems()
 
@@ -8437,29 +8694,22 @@ class FocusGuardianPro(QMainWindow):
 
             row = selected_items[0].row()
             session_id = self.sessions_table.item(row, 0).text()
+            rec = next((r for r in self._load_sessions_for_ui() if str(r['id']) == session_id), None)
+            blocks = rec['blocks'] if rec else "—"
 
-            # В реальной системе здесь бы загружались детали из базы данных
-            # Пока показываем тестовые данные
-            details = f"""
-            📋 ДЕТАЛИ СЕССИИ #{session_id}
-            
-            📅 Дата: {self.sessions_table.item(row, 1).text()}
-            ⏰ Время: {self.sessions_table.item(row, 2).text()}
-            ⏱️ Длительность: {self.sessions_table.item(row, 3).text()}
-            
-            📊 ПОКАЗАТЕЛИ:
-            🎯 Уровень фокуса: {self.sessions_table.item(row, 4).text()}
-            📈 Продуктивность: {self.sessions_table.item(row, 5).text()}
-            ⚠️ Предупреждений: {self.sessions_table.item(row, 6).text()}
-            
-            🎯 Цель: {self.sessions_table.item(row, 7).text()}
-            
-            📝 ПРИМЕЧАНИЕ:
-            Это тестовые данные. В реальной системе здесь была бы 
-            подробная информация о сессии, включая список процессов,
-            события и другую статистику.
-            """
-
+            details = (
+                f"Сессия #{session_id}\n\n"
+                f"Дата: {self.sessions_table.item(row, 1).text()}\n"
+                f"Время: {self.sessions_table.item(row, 2).text()}\n"
+                f"Длительность: {self.sessions_table.item(row, 3).text()}\n\n"
+                f"Фокус по приложениям: {self.sessions_table.item(row, 4).text()}\n"
+                f"Предупреждений: {self.sessions_table.item(row, 6).text()}\n"
+                f"Приложений скрыто или закрыто: {blocks}\n"
+                f"Отвлечений всего: {rec['distractions'] if rec else '—'}\n\n"
+                f"Цель: {self.sessions_table.item(row, 7).text()}\n\n"
+                "Фокус по приложениям: доля времени сессии, когда активным было приложение из "
+                "списка разрешённых. Продуктивность пока не измеряется."
+            )
             QMessageBox.information(self, f"Детали сессии #{session_id}", details)
 
         except Exception as e:
@@ -8495,6 +8745,7 @@ class FocusGuardianPro(QMainWindow):
 
             # Обновляем блокировщик
             self.blocker.load_settings(apps)
+            self.blocker.max_warnings = self.settings_max_warnings.value()
 
             # Сохранение настроек блокировки
             self.config.set_user_setting("block_duration1", self.settings_block_duration1.value())
@@ -8591,12 +8842,37 @@ class FocusGuardianPro(QMainWindow):
 
     def on_blocker_warning(self, app: str, count: int, limit: int):
         self.add_event(f"⚠️ Предупреждение {count}/{limit}: {app}")
+        if self.current_session:
+            self.current_session['warnings'] += 1
+            self.current_session['distractions'] += 1
+        tail = "Следующее нарушение: окно будет свёрнуто." if count >= limit else "Вернитесь к работе."
+        self.show_toast(f"⚠️ {app}: предупреждение {count}/{limit}\n{tail}")
+        self.update_live_metrics()
 
     def on_blocker_blocked(self, app: str, pid: int):
-        self.add_event(f"🚫 Заблокировано: {app} (PID {pid})")
+        self.add_event(f"🚫 Скрыто: {app} (окна свёрнуты, процесс не закрыт)")
+        if self.current_session:
+            self.current_session['blocks'] += 1
+        self.show_toast(f"🚫 {app} скрыто до конца сессии", color="#ff6b6b")
+        self.update_live_metrics()
+
+    def on_app_closed(self, app: str, pid: int):
+        self.add_event(f"⛔ Закрыто: {app} (открыто после начала сессии)")
+        if self.current_session:
+            self.current_session['blocks'] += 1
+            self.current_session['distractions'] += 1
+        self.show_toast(f"⛔ {app} закрыто: идёт сессия\nНужна программа? Добавьте в исключения.",
+                        color="#ff6b6b")
+        self.update_live_metrics()
+
+    def on_attempt_blocked(self, app: str):
+        if self.current_session:
+            self.current_session['distractions'] += 1
+        self.add_event(f"🔁 Попытка открыть скрытое: {app}")
+        self.update_live_metrics()
 
     def on_blocker_failed(self, app: str, reason: str):
-        self.add_event(f"❌ Не удалось заблокировать {app}: {reason}")
+        self.add_event(f"❌ Не удалось скрыть {app}: {reason}")
 
     def add_event(self, event: str):
         """Добавление события в журнал"""
@@ -9055,6 +9331,9 @@ class FocusGuardianPro(QMainWindow):
             if page_id in page_titles:
                 self.page_title.setText(page_titles[page_id])
 
+            if page_id == 'statistics':
+                self.refresh_statistics()
+
             # Находим индекс страницы
             page_indices = {
                 'dashboard': 0,
@@ -9128,14 +9407,8 @@ class FocusGuardianPro(QMainWindow):
             form_layout = QFormLayout()
 
             # Имя пользователя
-            username_edit = QLineEdit("Стратег Фокуса")
+            username_edit = QLineEdit(self.user_profile.get("name") or "")
             form_layout.addRow("Имя пользователя:", username_edit)
-
-            # Уровень
-            level_spin = QSpinBox()
-            level_spin.setRange(1, 100)
-            level_spin.setValue(1)
-            form_layout.addRow("Уровень:", level_spin)
 
             # Цвет аватара
             color_button = QPushButton("Выбрать цвет")
@@ -9145,7 +9418,7 @@ class FocusGuardianPro(QMainWindow):
             # Дневная цель
             daily_goal_spin = QSpinBox()
             daily_goal_spin.setRange(10, 480)
-            daily_goal_spin.setValue(120)
+            daily_goal_spin.setValue(int(self.user_profile.get("daily_goal", 120)))
             daily_goal_spin.setSuffix(" мин")
             form_layout.addRow("Дневная цель:", daily_goal_spin)
 
@@ -9160,16 +9433,11 @@ class FocusGuardianPro(QMainWindow):
             if dialog.exec() == QDialog.Accepted:
                 # Обновляем профиль
                 new_username = username_edit.text()
-                new_level = level_spin.value()
                 new_daily_goal = daily_goal_spin.value()
 
-                self.username_label.setText(new_username)
-                self.gaming_username.setText(new_username)
-                self.level_label.setText(f"Уровень: {new_level}")
-                self.gaming_level.setText(f"Уровень: {new_level}")
-
-                # Обновляем настройки
-                self.settings_daily_goal.setValue(new_daily_goal)
+                self.user_profile.set("name", new_username.strip())
+                self.user_profile.set("daily_goal", new_daily_goal)
+                self._apply_profile()
 
                 QMessageBox.information(self, "Профиль обновлен",
                                         "Настройки профиля успешно обновлены!")
@@ -9187,6 +9455,7 @@ class FocusGuardianPro(QMainWindow):
                 # Обновляем аватар
                 self.avatar_widget.set_color(color)
                 self.gaming_avatar.set_color(color)
+                self.user_profile.set("color", color.name())
 
                 # Сохраняем цвет
                 self.config.set_user_setting("avatar_color", color.name())
@@ -9693,9 +9962,9 @@ class FocusGuardianPro(QMainWindow):
                 </p>
 
                 <div class="features">
-                    <div class="feature-item">🎯 <strong>Реальная блокировка</strong> - Защита от отвлекающих приложений</div>
-                    <div class="feature-item">🤖 <strong>Искусственный интеллект</strong> - Анализ поведения и усталости</div>
-                    <div class="feature-item">🌐 <strong>Сетевая интеграция</strong> - Поддержка ESP32 и других устройств</div>
+                    <div class="feature-item">🎯 <strong>Блокировка</strong> - предупреждения, затем окно отвлекающего приложения сворачивается</div>
+                    <div class="feature-item">🤖 <strong>Искусственный интеллект</strong> - в разработке</div>
+                    <div class="feature-item">🌐 <strong>ESP32</strong> - подключение в разработке</div>
                     <div class="feature-item">🎮 <strong>Геймификация</strong> - Уровни, достижения и мотивация</div>
                     <div class="feature-item">📊 <strong>Аналитика</strong> - Подробная статистика продуктивности</div>
                     <div class="feature-item">🛡️ <strong>Безопасность</strong> - Защита данных и шифрование</div>
@@ -9749,6 +10018,16 @@ class FocusGuardianPro(QMainWindow):
             if reply == QMessageBox.Yes:
                 # Останавливаем все компоненты
                 self.logger.info("Завершение работы приложения...")
+
+                if self.session_active:
+                    self.session_timer.stop()
+                    self.autosave_session()
+                    self.current_session['end_time'] = datetime.now()
+                    self.current_session['duration'] = round(
+                        (datetime.now() - self.current_session['start_time']).total_seconds() / 60)
+                    self.current_session['focus_score'] = self.blocker.focus_percent()
+                    self.save_session()
+                    self.session_active = False
 
                 if hasattr(self, 'network') and self.network:
                     self.network.stop()
@@ -9832,8 +10111,28 @@ class AvatarWidget(QWidget):
 # ЗАПУСК ПРИЛОЖЕНИЯ
 # ============================================================
 
+def use_data_dir():
+    """История, настройки и профиль лежат в одной папке пользователя и переживают обновления."""
+    base = os.environ.get("LOCALAPPDATA")
+    if not base:
+        return
+    target = os.path.join(base, "FocusGuardian")
+    try:
+        import shutil
+        os.makedirs(target, exist_ok=True)
+        for folder in ("data", "config"):
+            for old in (os.getcwd(), os.path.dirname(os.path.abspath(__file__))):
+                source, dest = os.path.join(old, folder), os.path.join(target, folder)
+                if os.path.isdir(source) and not os.path.exists(dest):
+                    shutil.copytree(source, dest)
+        os.chdir(target)
+    except OSError as e:
+        print(f"Не удалось открыть папку данных: {e}")
+
+
 if __name__ == "__main__":
     try:
+        use_data_dir()
         # Проверяем наличие необходимых библиотек
         required_libraries = [
             'PySide6',
@@ -9865,12 +10164,22 @@ if __name__ == "__main__":
         app.setApplicationVersion(SystemConstants.VERSION)
 
         # Создаем и показываем главное окно
-        window = FocusGuardianPro()
+        import focus_v8
+        window = focus_v8.upgrade(FocusGuardianPro, sys.modules[__name__])()
 
         # Запускаем главный цикл приложения
         sys.exit(app.exec())
 
     except Exception as e:
-        print(f"❌ Критическая ошибка при запуске: {e}")
-        traceback.print_exc()
+        # В собранном окне (--windowed) консоли нет, поэтому пишем ошибку в файл
+        try:
+            with open("crash.log", "a", encoding="utf-8") as _f:
+                _f.write(f"[{datetime.now()}] {e}\n{traceback.format_exc()}\n")
+        except Exception:
+            pass
+        try:
+            print(f"❌ Критическая ошибка при запуске: {e}")
+            traceback.print_exc()
+        except Exception:
+            pass
         sys.exit(1)

@@ -5,6 +5,7 @@
 #define AppExe "FocusGuardianPro.exe"
 
 [Setup]
+SetupIconFile=logo.ico
 AppId={{6F1B2C84-5D3A-4E7B-9A10-F0C5D2A7E931}
 AppName={#AppName}
 AppVersion={#AppVersion}
@@ -25,12 +26,13 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "desktopicon"; Description: "Ярлык на рабочем столе"; Flags: unchecked
 
 [Files]
+Source: "logo.ico"; DestDir: "{app}"
 Source: "dist\FocusGuardianPro\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
 ; WorkingDir важен: конфиги и логи создаются относительно рабочей папки
-Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
-Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; IconFilename: "{app}\logo.ico"
+Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; IconFilename: "{app}\logo.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Description: "Запустить {#AppName}"; Flags: nowait postinstall skipifsilent

@@ -15,14 +15,17 @@ python -m pip install --upgrade pip
 pip install -r requirements_fixed.txt pyinstaller==6.3.0
 if errorlevel 1 goto err
 
-pyinstaller --noconfirm --clean --windowed --name FocusGuardianPro main.py
+pyinstaller --noconfirm --clean --windowed --icon logo.ico --add-data "logo.png;." --name FocusGuardianPro main.py
 if errorlevel 1 goto err
 
-set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
-if not exist "%ISCC%" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
-if not exist "%ISCC%" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
-if not exist "%ISCC%" (
-    echo Inno Setup 6 not found. Install it from jrsoftware.org and run again.
+set "ISCC="
+for %%V in (7 6) do (
+    if not defined ISCC if exist "%ProgramFiles%\Inno Setup %%V\ISCC.exe" set "ISCC=%ProgramFiles%\Inno Setup %%V\ISCC.exe"
+    if not defined ISCC if exist "%ProgramFiles(x86)%\Inno Setup %%V\ISCC.exe" set "ISCC=%ProgramFiles(x86)%\Inno Setup %%V\ISCC.exe"
+    if not defined ISCC if exist "%LOCALAPPDATA%\Programs\Inno Setup %%V\ISCC.exe" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup %%V\ISCC.exe"
+)
+if not defined ISCC (
+    echo Inno Setup not found. Install it from jrsoftware.org and run again.
     goto err
 )
 "%ISCC%" focus_guardian.iss
