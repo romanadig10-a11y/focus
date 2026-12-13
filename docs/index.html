@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Focus Guardian Pro — скачать</title>
+<style>
+:root{--bg:#f3f5f7;--ink:#14202b;--mute:#5a6978;--line:#cfd7de;--card:#fff;--acc:#0b5cab;--acc-ink:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f161d;--ink:#e6edf3;--mute:#93a1ae;--line:#26323d;--card:#16202a;--acc:#5aa9f0;--acc-ink:#0a1117}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:48px 20px 64px}
+h1{font-size:clamp(28px,6vw,44px);line-height:1.1;margin:0 0 12px;letter-spacing:-.02em}
+p.lead{color:var(--mute);margin:0 0 32px;max-width:52ch}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:10px}
+.row h2{font-size:17px;margin:0}
+.row small{display:block;color:var(--mute)}
+a.btn{background:var(--acc);color:var(--acc-ink);text-decoration:none;padding:9px 16px;border-radius:8px;font-weight:600;white-space:nowrap}
+.soon{color:var(--mute);border:1px dashed var(--line);padding:8px 14px;border-radius:8px;white-space:nowrap}
+.note{color:var(--mute);font-size:14px;margin-top:28px}
+.how{margin:36px 0 0}
+.how h2{font-size:17px;margin:0 0 10px}
+.how ol{margin:0;padding-left:22px;max-width:60ch}
+.how li{margin-bottom:6px}
+.how small{color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>Focus Guardian Pro</h1>
+<p class="lead">Помощник для учёбы и работы: таймер сессий, блокировка отвлекающих приложений и статистика.</p>
+
+<div class="row">
+  <div><h2>Windows</h2><small id="win-ver">Установщик, Windows 10 и 11</small></div>
+  <a class="btn" id="dl-win" href="https://github.com/romanadig10-a11y/focus/releases/latest">Скачать</a>
+</div>
+<div class="row">
+  <div><h2>Linux</h2><small>AppImage</small></div>
+  <span class="soon">Скоро</span>
+</div>
+<div class="row">
+  <div><h2>Android</h2><small>APK</small></div>
+  <span class="soon">Скоро</span>
+</div>
+<div class="row">
+  <div><h2>Веб</h2><small>Статистика и таймер в браузере</small></div>
+  <span class="soon">Скоро</span>
+</div>
+
+<section class="how">
+  <h2>Как установить</h2>
+  <ol>
+    <li>Нажмите «Скачать» и запустите файл установщика.</li>
+    <li>Если Windows пишет «Защитили ваш компьютер», нажмите «Подробнее», затем «Выполнить в любом случае». <small>Установщик пока без цифровой подписи.</small></li>
+    <li>Откройте Focus Guardian Pro, выберите разрешённые программы и нажмите «Начать сессию».</li>
+  </ol>
+</section>
+
+<p class="note">Сейчас готова версия для Windows. Остальные в разработке.</p>
+</main>
+<script>
+// Ссылка берётся из последнего релиза на GitHub: имя файла и версия подставляются сами.
+var REPO = "romanadig10-a11y/focus";
+fetch("https://api.github.com/repos/" + REPO + "/releases/latest")
+  .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+  .then(function (rel) {
+    var exe = (rel.assets || []).filter(function (a) { return /\.exe$/i.test(a.name); })[0];
+    if (exe) document.getElementById("dl-win").href = exe.browser_download_url;
+    if (rel.tag_name) document.getElementById("win-ver").textContent =
+      "Установщик, Windows 10 и 11 · " + rel.tag_name;
+  })
+  .catch(function () { /* остаётся ссылка на страницу релизов */ });
+</script>
+</body>
+</html>
